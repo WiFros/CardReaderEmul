@@ -39,21 +39,41 @@ See [Architecture and implementation plan](docs/architecture-and-plan.md).
 
 ## Dependencies
 
+Build requirements:
+
 - CMake 3.21+
-- C++20 compiler (Visual Studio 2022 is the primary Windows target)
-- Qt 6.4+ modules: Core, Widgets, SerialPort
+- C++20 compiler
+- Qt 6.4+ modules: Core, Widgets, and SerialPort
 - LibOSDP 3.2.6, exact pinned release
+
+Visual Studio 2022 is the primary Windows compiler. The automated native Windows
+build additionally requires:
+
+- Visual Studio 2022 Build Tools with **Desktop development with C++** and a
+  Windows SDK
+- Qt built for **MSVC 2022 64-bit**; Qt 6.8.3 is the currently verified version
+- PowerShell 7
+- CMake and Ninja (the copies installed by the Qt installer are supported)
+- Internet access on the first build so the script can download the pinned
+  LibOSDP and `c-utils` sources
 
 The protocol-independent library and foundation tests can be built without Qt
 or LibOSDP. The desktop executable is created only when both Qt and the exact
 LibOSDP version are available.
+
+Actual controller verification also requires a Windows-compatible USB-to-RS485
+adapter and driver, an access-control controller configured as an OSDP Control
+Panel (CP), and wiring appropriate for the equipment. These are runtime test
+requirements, not requirements for the foundation-only build.
 
 ## Configure and test
 
 Foundation-only build:
 
 ```sh
-cmake -S . -B build -DREADER_EMULATOR_BUILD_GUI=OFF
+cmake -S . -B build \
+  -DREADER_EMULATOR_BUILD_GUI=OFF \
+  -DREADER_EMULATOR_ENABLE_LIBOSDP=OFF
 cmake --build build
 ctest --test-dir build --output-on-failure
 ```
@@ -63,12 +83,17 @@ Full Phase 4 build after installing the pinned dependency using
 
 ```sh
 cmake -S . -B build \
-  -DCMAKE_PREFIX_PATH=/path/to/libosdp-3.2.6 \
+  -DCMAKE_PREFIX_PATH="/path/to/qt/6.x/compiler;/path/to/libosdp-3.2.6" \
   -DREADER_EMULATOR_REQUIRE_QT=ON \
   -DREADER_EMULATOR_REQUIRE_LIBOSDP=ON
 cmake --build build
 ctest --test-dir build --output-on-failure
 ```
+
+`CMAKE_PREFIX_PATH` must contain each dependency prefix that CMake cannot already
+discover. A system-installed Qt does not need to be listed; a typical Windows
+manual build should list both the Qt and LibOSDP installation prefixes. Use a
+semicolon between prefixes and quote the complete value as shown above.
 
 The test suite includes foundation tests, adapter tests, an in-memory LibOSDP
 CP↔PD online integration test, and an offscreen Qt GUI smoke test.
@@ -86,6 +111,20 @@ pwsh -ExecutionPolicy Bypass -File .\scripts\build-windows.ps1
 Current tool locations are Qt 6.8.3 at `C:\Qt\6.8.3\msvc2022_64`, CMake at
 `C:\Qt\Tools\CMake_64`, and Ninja at `C:\Qt\Tools\Ninja`. The script discovers
 the Visual Studio 2022 Build Tools and installed Windows SDK automatically.
+
+If these tools are installed elsewhere, override their locations explicitly:
+
+```powershell
+pwsh -ExecutionPolicy Bypass -File .\scripts\build-windows.ps1 `
+  -QtRoot 'D:\Qt\6.8.3\msvc2022_64' `
+  -CMakePath 'D:\Qt\Tools\CMake_64\bin\cmake.exe' `
+  -NinjaPath 'D:\Qt\Tools\Ninja\ninja.exe'
+```
+
+The script downloads and builds LibOSDP automatically; a separate LibOSDP
+installation is not required for this automated workflow. Use
+`-WorkRoot <path>` to place its dependency, build, install, and distribution
+directories somewhere other than `%LOCALAPPDATA%\CardReader`.
 
 Outputs:
 
